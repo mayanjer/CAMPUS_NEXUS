@@ -3,8 +3,8 @@ import os
 from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
 
+load_dotenv(os.path.join(BASE_DIR, ".env"))
 
-load_dotenv(os.path.join(BASE_DIR, '.env'))
 
 def _require_env(name: str) -> str:
     value = os.getenv(name, "").strip()
@@ -12,14 +12,17 @@ def _require_env(name: str) -> str:
         raise ImproperlyConfigured(f"Missing required environment variable: {name}")
     return value
 
+
 def _env_bool(name: str, default: bool = False) -> bool:
     value = os.getenv(name)
     if value is None:
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
+
 def _env_csv(name: str) -> list[str]:
     return [item.strip() for item in os.getenv(name, "").split(",") if item.strip()]
+
 
 SECRET_KEY = _require_env("DJANGO_SECRET_KEY")
 
@@ -34,37 +37,48 @@ if "*" in ALLOWED_HOSTS:
 CSRF_TRUSTED_ORIGINS = _env_csv("CSRF_TRUSTED_ORIGINS")
 
 CORS_ALLOWED_ORIGINS = _env_csv("CORS_ALLOWED_ORIGINS")
-member_portal_origin = _require_env("MEMBER_PORTAL_ORIGIN")
+member_portal_origin = os.getenv("MEMBER_PORTAL_ORIGIN", "").strip()
 if member_portal_origin and member_portal_origin not in CORS_ALLOWED_ORIGINS:
     CORS_ALLOWED_ORIGINS.append(member_portal_origin)
 CORS_ALLOW_CREDENTIALS = _env_bool("CORS_ALLOW_CREDENTIALS", False)
 
-db_engine = os.getenv("DB_ENGINE", "django.db.backends.mysql").strip()
+db_engine = os.getenv("DB_ENGINE", "django.db.backends.postgresql").strip()
+is_postgres = "postgresql" in db_engine
+is_mysql = db_engine == "django.db.backends.mysql"
+
 if db_engine == "django.db.backends.sqlite3":
-    raise ImproperlyConfigured("SQLite is not allowed for production. Configure MySQL DB_* environment variables.")
-if db_engine == "django.db.backends.mysql":
+    raise ImproperlyConfigured("SQLite is not allowed for production.")
+
+if is_mysql:
     try:
         import pymysql
     except ImportError as exc:
-        raise ImproperlyConfigured("PyMySQL is required for the production MySQL backend.") from exc
+        raise ImproperlyConfigured(
+            "PyMySQL is required for the production MySQL backend."
+        ) from exc
     pymysql.install_as_MySQLdb()
 
+db_options = (
+    {"sslmode": "require"}
+    if is_postgres
+    else {
+        "charset": "utf8mb4",
+        "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
+    }
+)
+
 DATABASES = {
-    'default': {
-        'ENGINE': db_engine,
-        'NAME': _require_env('DB_NAME'),
-        'USER': _require_env('DB_USER'),
-        'PASSWORD': _require_env('DB_PASSWORD'),
-        'HOST': _require_env('DB_HOST'),
-        'PORT': os.getenv('DB_PORT', '5432'),
-        'CONN_MAX_AGE': int(os.getenv("DB_CONN_MAX_AGE", "60")),
-        'OPTIONS': {
-            'charset': 'utf8mb4',
-            'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
-        },
+    "default": {
+        "ENGINE": db_engine,
+        "NAME": _require_env("DB_NAME"),
+        "USER": _require_env("DB_USER"),
+        "PASSWORD": _require_env("DB_PASSWORD"),
+        "HOST": _require_env("DB_HOST"),
+        "PORT": os.getenv("DB_PORT", "5432" if is_postgres else "3306"),
+        "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+        "OPTIONS": db_options,
     }
 }
-
 
 # Security Hardening
 SECURE_CONTENT_TYPE_NOSNIFF = True
