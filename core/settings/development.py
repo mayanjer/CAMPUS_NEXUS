@@ -12,7 +12,6 @@ load_dotenv()
 if "debug_toolbar" not in INSTALLED_APPS:
     INSTALLED_APPS += [
         "debug_toolbar",
-        "djoser"
     ]
 
 # DATABASES = {

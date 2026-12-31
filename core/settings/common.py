@@ -21,6 +21,7 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
+    "djoser",  # Admin UI sign-in: /api/v1/admin/auth/djoser/
     # debug_toolbar is added only in development.py
 ]
 
