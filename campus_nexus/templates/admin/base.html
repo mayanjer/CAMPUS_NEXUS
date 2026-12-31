@@ -1,0 +1,334 @@
+{% extends 'admin/base.html' %}
+{% load static jazzmin association_tags %}
+{% get_jazzmin_settings request as jazzmin_settings %}
+
+{% block extrahead %}
+{{ block.super }}
+
+<link rel="stylesheet" href="{% association_css_url %}">
+<link rel="stylesheet" href="{% static 'css/admin_custom.css' %}?v=20260707-assoc-sidebar">
+<link rel="manifest" href="{% url 'webmanifest' %}">
+<meta name="theme-color" content="#0b5ed7">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Campus Nexus">
+<link rel="apple-touch-icon" href="{% static 'img/pwa-icon-192.png' %}">
+{% endblock %}
+
+{% block extrajs %}
+<script>
+    // Association admin context (no extra tag needed)
+    let associationBrandName = "";
+    {% if request.user.is_authenticated and request.user.association_admin and request.user.association_admin.association %}
+        associationBrandName = "{{ request.user.association_admin.association.name|escapejs }}";
+    {% endif %}
+
+    // Your existing tag (works)
+    const associationLogoUrl = "{% association_logo_url %}";
+
+    // ============================================================
+    // 1) Change ONLY the TOP navbar brand (Campus Nexus ▼)
+    //    Keep SIDEBAR brand untouched
+    // ============================================================
+    function findTopNavbarBrand() {
+        const nav = document.querySelector("nav.main-header.navbar, nav.navbar");
+        if (!nav) return null;
+
+        const candidates = Array.from(nav.querySelectorAll("a.navbar-brand, a.brand-link, a.dropdown-toggle"));
+        const byText = candidates.find(a => (a.textContent || "").toLowerCase().includes("campus nexus"));
+        return byText || candidates[0] || null;
+    }
+
+    const topBrand = findTopNavbarBrand();
+
+    if (topBrand && associationBrandName) {
+        const caretEl = topBrand.querySelector("i.fas.fa-angle-down, i.fa-angle-down, .fa-angle-down");
+        const caretHTML = caretEl ? caretEl.outerHTML : "";
+
+        topBrand.innerHTML = "";
+
+        if (associationLogoUrl) {
+            const img = document.createElement("img");
+            img.src = associationLogoUrl;
+            img.alt = "Association logo";
+            img.style.height = "22px";
+            img.style.width = "22px";
+            img.style.objectFit = "cover";
+            img.style.borderRadius = "6px";
+            img.style.marginRight = "8px";
+            topBrand.appendChild(img);
+        }
+
+        const span = document.createElement("span");
+        span.textContent = associationBrandName;
+        span.style.fontWeight = "700";
+        span.style.whiteSpace = "nowrap";
+        topBrand.appendChild(span);
+
+        if (caretHTML) topBrand.insertAdjacentHTML("beforeend", " " + caretHTML);
+    }
+
+    // ============================================================
+    // 2) Global search bar (centered) with a target selector
+    //    "Search everything" = user chooses which model to search
+    // ============================================================
+
+    function addCenteredGlobalSearch() {
+        const nav = document.querySelector("nav.main-header.navbar, nav.navbar");
+        if (!nav) return;
+
+        // Avoid duplicates
+        if (nav.querySelector("#cnx-global-search")) return;
+
+        // AdminLTE navbar is flex; we can insert a center container
+        const centerWrap = document.createElement("div");
+        centerWrap.id = "cnx-global-search";
+        centerWrap.className = "cnx-global-search-wrap";
+
+        // Put it after the left nav list (so it sits in the middle)
+        const leftNav = nav.querySelector("ul.navbar-nav");
+        if (!leftNav) return;
+
+        // Create the form UI
+        centerWrap.innerHTML = `
+  <form id="cnx-global-search-form" method="GET" action="/admin/campus_nexus/membership/"
+        class="cnx-global-search-form">
+
+    <select id="cnx-search-target" class="form-control"
+            aria-label="Search target">
+      <option value="/admin/campus_nexus/membership/" selected>Memberships</option>
+      {% if request.user.is_superuser or request.user.association_admin %}
+      <option value="/admin/campus_nexus/payment/">Payments</option>
+      <option value="/admin/campus_nexus/expense/">Expenses</option>
+      {% endif %}
+      <option value="/admin/campus_nexus/event/">Events</option>
+      <option value="/admin/campus_nexus/fee/">Fees</option>
+      <option value="/admin/campus_nexus/cabinet/">Cabinets</option>
+      <option value="/admin/campus_nexus/cabinetmember/">Cabinet Members</option>
+    </select>
+
+    <input type="text" name="q" placeholder="Search..."
+           class="form-control" />
+
+    <button type="submit" class="btn btn-primary"
+            aria-label="Search">
+      Search
+    </button>
+  </form>
+`;
+
+
+        // Insert centerWrap right after leftNav
+        leftNav.parentNode.insertBefore(centerWrap, leftNav.nextSibling);
+
+        // Update form action when target changes
+        const form = document.querySelector("#cnx-global-search-form");
+        const target = document.querySelector("#cnx-search-target");
+
+        if (form && target) {
+            target.addEventListener("change", () => {
+                form.action = target.value;
+            });
+        }
+    }
+
+    addCenteredGlobalSearch();
+
+    (function setupCampusNexusPwa() {
+        if (!("serviceWorker" in navigator)) return;
+
+        window.addEventListener("load", () => {
+            navigator.serviceWorker.register("/service-worker.js", { scope: "/" }).catch(() => {});
+        });
+
+        const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
+        if (isStandalone) return;
+
+        let deferredInstallPrompt = null;
+        const installButtonSelector = ".cnx-install-app-button";
+
+        function setInstallButtonsVisible(isVisible) {
+            document.querySelectorAll(installButtonSelector).forEach((button) => {
+                button.style.display = isVisible ? "inline-flex" : "none";
+            });
+        }
+
+        async function installCampusNexus() {
+            if (!deferredInstallPrompt) return;
+            setInstallButtonsVisible(false);
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+        }
+
+        function ensureInstallButton() {
+            const nav = document.querySelector("nav.main-header.navbar, nav.navbar");
+            const createdButtons = [];
+
+            if (nav && !document.getElementById("cnx-install-app-navbar")) {
+                const button = document.createElement("button");
+                button.id = "cnx-install-app-navbar";
+                button.type = "button";
+                button.className = "btn btn-outline-primary btn-sm cnx-install-app-button";
+                button.style.display = "none";
+                button.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i><span class="cnx-install-app-label">Install App</span>';
+                button.setAttribute("aria-label", "Install Campus Nexus");
+                button.addEventListener("click", installCampusNexus);
+
+                const rightNav = nav.querySelector("ul.navbar-nav.ml-auto") || nav.querySelector("ul.navbar-nav:last-of-type");
+                const item = document.createElement("li");
+                item.className = "nav-item d-flex align-items-center cnx-install-app-nav-item";
+                item.appendChild(button);
+
+                if (rightNav) {
+                    rightNav.insertBefore(item, rightNav.firstChild);
+                } else {
+                    nav.appendChild(item);
+                }
+                createdButtons.push(button);
+            }
+
+            const sidebarNav = document.querySelector("#jazzy-sidebar .nav-sidebar");
+            if (sidebarNav && !document.getElementById("cnx-install-app-sidebar")) {
+                const item = document.createElement("li");
+                item.className = "nav-item cnx-install-app-sidebar-item";
+
+                const button = document.createElement("button");
+                button.id = "cnx-install-app-sidebar";
+                button.type = "button";
+                button.className = "nav-link btn btn-link text-left cnx-install-app-button";
+                button.style.display = "none";
+                button.innerHTML = '<i class="nav-icon fas fa-download" aria-hidden="true"></i><p>Install App</p>';
+                button.setAttribute("aria-label", "Install Campus Nexus");
+                button.addEventListener("click", installCampusNexus);
+
+                item.appendChild(button);
+                sidebarNav.insertBefore(item, sidebarNav.children[1] || null);
+                createdButtons.push(button);
+            }
+
+            return createdButtons;
+        }
+
+        function closeMobileSidebarAfterNavigation() {
+            const sidebar = document.getElementById("jazzy-sidebar");
+            if (!sidebar) return;
+
+            sidebar.addEventListener("click", (event) => {
+                const link = event.target.closest("a.nav-link");
+                if (!link || window.innerWidth > 991) return;
+                document.body.classList.remove("sidebar-open");
+            });
+        }
+
+        closeMobileSidebarAfterNavigation();
+
+        window.addEventListener("beforeinstallprompt", (event) => {
+            event.preventDefault();
+            deferredInstallPrompt = event;
+            ensureInstallButton();
+            setInstallButtonsVisible(true);
+        });
+
+        window.addEventListener("appinstalled", () => {
+            deferredInstallPrompt = null;
+            setInstallButtonsVisible(false);
+        });
+    })();
+
+    {% if request.user.is_authenticated and request.user.association_admin %}
+    // Association admins must not see Members module links.
+    (function hideMembersLinksForAssociationAdmin() {
+      const memberPath = "/admin/campus_nexus/member/";
+
+      const removeMemberLinks = () => {
+        document
+          .querySelectorAll(`a[href='${memberPath}'], a[href^='${memberPath}?']`)
+          .forEach((el) => {
+            const li = el.closest("li");
+            if (li) {
+              li.remove();
+            } else {
+              el.remove();
+            }
+          });
+      };
+
+      removeMemberLinks();
+      setTimeout(removeMemberLinks, 250);
+      setTimeout(removeMemberLinks, 1000);
+    })();
+    {% endif %}
+
+    // Login lockout countdown (non-invasive: no layout changes)
+    (function () {
+        if (!window.location.pathname.startsWith("/admin/login/")) return;
+
+        const params = new URLSearchParams(window.location.search);
+        const lockUntil = parseInt(params.get("lockout_until") || "", 10);
+        if (!lockUntil) return;
+
+        const form = document.getElementById("login-form");
+        if (!form) return;
+
+        const username = params.get("username") || "";
+        const usernameInput = document.getElementById("id_username");
+        if (usernameInput && username && !usernameInput.value) {
+            usernameInput.value = username;
+        }
+
+        let note = document.getElementById("lockout-note");
+        if (!note) {
+            note = document.createElement("p");
+            note.id = "lockout-note";
+            note.className = "errornote";
+            form.parentNode.insertBefore(note, form);
+        }
+
+        const submitBtn = form.querySelector("input[type='submit']");
+        const passwordInput = document.getElementById("id_password");
+        let timerId = null;
+
+        function tick() {
+            const now = Math.floor(Date.now() / 1000);
+            const remaining = Math.max(0, lockUntil - now);
+
+            note.textContent = remaining > 0
+                ? "Too many failed login attempts. Try again in " + remaining + " seconds."
+                : "You can try logging in again now.";
+
+            const locked = remaining > 0;
+            if (submitBtn) submitBtn.disabled = locked;
+            if (passwordInput) passwordInput.disabled = locked;
+
+            if (!locked) {
+                params.delete("locked");
+                params.delete("lockout_until");
+                const nextQuery = params.toString();
+                const target = nextQuery ? (window.location.pathname + "?" + nextQuery) : window.location.pathname;
+                window.history.replaceState({}, "", target);
+                if (timerId) clearInterval(timerId);
+            }
+        }
+
+        tick();
+        timerId = setInterval(tick, 1000);
+    })();
+    
+    {% if request.user.is_authenticated and request.user.dean %}
+    // Hide add buttons + inline add rows for dean everywhere
+    const selectors = [
+      ".object-tools .addlink",
+      ".object-tools a[href$='/add/']",
+      "a.addlink",
+      ".add-row",
+      ".submit-row input[name='_addanother']",
+      ".submit-row input[name='_continue']"
+    ];
+    selectors.forEach(sel => {
+      document.querySelectorAll(sel).forEach(el => el.style.display = "none");
+    });
+    {% endif %}
+
+</script>
+{% endblock %}

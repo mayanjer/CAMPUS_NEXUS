@@ -1,0 +1,55 @@
+# Virtual environment
+.nexusenv/
+venv/
+env/
+.venv/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Django
+*.log
+db.sqlite3
+media/
+staticfiles/
+static/
+!campus_nexus/static/
+!campus_nexus/static/img/
+!campus_nexus/static/img/pwa-icon-*.png
+__pycache__/
+*.pyc
+
+# Environment / secrets — NEVER commit real credentials
+.env
+.env.local
+.env.production
+
+# Collected static
+staticfiles/*
+!staticfiles/
+!staticfiles/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+
+# Build & Distribution
+build/
+dist/
+*.egg-info/
+*.egg
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Django
+*.pot
+locale/

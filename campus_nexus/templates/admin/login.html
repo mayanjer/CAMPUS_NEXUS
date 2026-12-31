@@ -1,0 +1,189 @@
+{% extends "registration/base.html" %}
+
+{% load i18n jazzmin static %}
+{% get_jazzmin_settings request as jazzmin_settings %}
+{% get_jazzmin_ui_tweaks as jazzmin_ui %}
+
+{% block extrastyle %}
+    {{ block.super }}
+    <style>
+      body.login-page {
+        min-height: 100vh;
+        background:
+          linear-gradient(118deg, rgba(0, 213, 196, 0.28), transparent 28%),
+          linear-gradient(245deg, rgba(25, 159, 245, 0.34), transparent 32%),
+          repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.055) 0 1px, transparent 1px 78px),
+          repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 78px),
+          linear-gradient(135deg, #02043d 0%, #05095a 42%, #041a63 70%, #02043d 100%) !important;
+        background-attachment: fixed;
+        overflow-x: hidden;
+      }
+
+      body.login-page::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background:
+          linear-gradient(100deg, transparent 0 34%, rgba(255, 255, 255, 0.13) 34% 34.4%, transparent 34.4% 100%),
+          linear-gradient(100deg, transparent 0 57%, rgba(0, 213, 196, 0.18) 57% 57.3%, transparent 57.3% 100%),
+          linear-gradient(100deg, transparent 0 74%, rgba(25, 159, 245, 0.16) 74% 74.3%, transparent 74.3% 100%),
+          radial-gradient(ellipse at center, transparent 0, rgba(2, 4, 61, 0.16) 56%, rgba(2, 4, 61, 0.72) 100%);
+      }
+
+      body.login-page .login-box,
+      body.login-page .register-box {
+        filter: drop-shadow(0 28px 70px rgba(0, 0, 28, 0.45));
+      }
+
+      body.login-page .card,
+      body.login-page .login-card-body,
+      body.login-page .register-card-body {
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.58);
+        border-top: 4px solid #00d5c4;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(244, 250, 255, 0.9)) !important;
+        box-shadow: 0 30px 90px rgba(0, 0, 36, 0.42), 0 0 0 1px rgba(25, 159, 245, 0.12) inset;
+        backdrop-filter: blur(22px) saturate(1.25);
+      }
+
+      body.login-page .btn-primary,
+      body.login-page .btn-success {
+        border: 0;
+        border-radius: 14px;
+        background: linear-gradient(135deg, #00d5c4 0%, #199ff5 48%, #05095a 100%) !important;
+        box-shadow: 0 14px 30px rgba(25, 159, 245, 0.32);
+      }
+
+      body.login-page .password-reset-link a {
+        color: #041a63;
+        font-weight: 600;
+      }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <p class="login-box-msg">{{ jazzmin_settings.welcome_sign }}</p>
+
+    {% if request.GET.locked and request.GET.lockout_until %}
+        <div class="callout callout-warning" id="lockout-note">
+            Too many failed login attempts. Try again in
+            <strong id="lockout-countdown">{{ request.GET.lockout_remaining|default:"60" }}</strong>
+            seconds.
+        </div>
+    {% endif %}
+
+    <form action="{{ app_path }}" method="post" id="login-form">
+        {% csrf_token %}
+        {% if user.is_authenticated %}
+            <p class="errornote">
+                <div class="callout callout-danger">
+                    <p>
+                        {% blocktrans trimmed %}
+                            You are authenticated as {{ username }}, but are not authorized to
+                            access this page. Would you like to login to a different account?
+                        {% endblocktrans %}
+                    </p>
+                </div>
+            </p>
+        {% endif %}
+        {% if form.errors %}
+            {% if form.username.errors %}
+                <div class="callout callout-danger">
+                    <p>{{ form.username.label }}: {{ form.username.errors|join:', ' }}</p>
+                </div>
+            {% endif %}
+            {% if form.password.errors %}
+                <div class="callout callout-danger">
+                    <p>{{ form.password.label }}: {{ form.password.errors|join:', ' }}</p>
+                </div>
+            {% endif %}
+            {% if form.non_field_errors %}
+                <div class="callout callout-danger">
+                    {% for error in form.non_field_errors %}
+                        <p>{{ error }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endif %}
+        <div class="input-group mb-3">
+            <input id="id_username" type="text" name="username" class="form-control" placeholder="{{ form.username.label }}" required>
+            <div class="input-group-append">
+                <div class="input-group-text">
+                    <span class="fas fa-user"></span>
+                </div>
+            </div>
+        </div>
+        <div class="input-group mb-3">
+            <input id="id_password" type="password" name="password" class="form-control" placeholder="{{ form.password.label }}" required>
+            <div class="input-group-append">
+                <div class="input-group-text">
+                    <span class="fas fa-lock"></span>
+                </div>
+            </div>
+        </div>
+        {% url 'admin_password_reset' as password_reset_url %}
+        {% if password_reset_url %}
+            <div class="mb-3">
+                <div class="password-reset-link" style="text-align: center;">
+                    <a href="{{ password_reset_url }}">
+                        {% trans 'Forgotten your password or username?' %}
+                    </a>
+                </div>
+            </div>
+        {% endif %}
+        <div class="row">
+            <div class="col-12">
+                <button id="login-submit-btn" type="submit" class="btn {{ jazzmin_ui.button_classes.primary }} btn-block">
+                    {% trans "Log in" %}
+                </button>
+            </div>
+        </div>
+    </form>
+
+    <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const lockUntil = parseInt(params.get("lockout_until") || "", 10);
+      const username = params.get("username") || "";
+      const countdown = document.getElementById("lockout-countdown");
+      const note = document.getElementById("lockout-note");
+      const usernameInput = document.getElementById("id_username");
+      const passwordInput = document.getElementById("id_password");
+      const submitBtn = document.getElementById("login-submit-btn");
+
+      if (usernameInput && username && !usernameInput.value) {
+        usernameInput.value = username;
+      }
+      if (!lockUntil || !countdown || !submitBtn) {
+        return;
+      }
+
+      let timerId = null;
+      function tick() {
+        const now = Math.floor(Date.now() / 1000);
+        const remaining = Math.max(0, lockUntil - now);
+        countdown.textContent = String(remaining);
+
+        const isLocked = remaining > 0;
+        submitBtn.disabled = isLocked;
+        if (usernameInput) usernameInput.disabled = isLocked;
+        if (passwordInput) passwordInput.disabled = isLocked;
+
+        if (!isLocked) {
+          if (note) note.textContent = "You can try logging in again now.";
+          params.delete("locked");
+          params.delete("lockout_until");
+          params.delete("lockout_remaining");
+          const nextQuery = params.toString();
+          const nextUrl = nextQuery ? (window.location.pathname + "?" + nextQuery) : window.location.pathname;
+          window.history.replaceState({}, "", nextUrl);
+          if (timerId) clearInterval(timerId);
+        }
+      }
+
+      tick();
+      timerId = setInterval(tick, 1000);
+    })();
+    </script>
+{% endblock %}
