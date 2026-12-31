@@ -56,7 +56,7 @@ DATABASES = {
         'USER': _require_env('DB_USER'),
         'PASSWORD': _require_env('DB_PASSWORD'),
         'HOST': _require_env('DB_HOST'),
-        'PORT': os.getenv('DB_PORT', '3306'),
+        'PORT': os.getenv('DB_PORT', '5432'),
         'CONN_MAX_AGE': int(os.getenv("DB_CONN_MAX_AGE", "60")),
         'OPTIONS': {
             'charset': 'utf8mb4',
